@@ -37,6 +37,7 @@ export interface ImportHarvestOrder {farm:string;farmName:string;plot:string;ent
 export interface ImportHarvestOrderOptions {orders:ImportHarvestOrder[];missingCount:number;updatedAt:string}
 export interface ImportHarvestOrdersInput extends ImportRevisionInput {orders:Array<{farm:string;plot:string;order:string}>}
 export interface ImportBulkInput extends ImportRevisionInput { entryIds: string[]; fieldKey?: string; fieldKeys?: string[]; value: string }
+export interface ImportMoveCellsInput extends ImportRevisionInput { entryIds: string[]; sourceKey: string; targetKey: string; overwrite: boolean }
 export interface ImportPlotAreaCandidate {plotId:string;plotName:string;areaHa:string;updatedAt:string;farmId:string;farmCode:string;farmName:string}
 export interface ImportPlotAreaChoice {entryId:string;farmCode:string;plotCode:string;candidates:ImportPlotAreaCandidate[]}
 export interface ImportPlotAreaSelection {plotId:string;updatedAt:string}

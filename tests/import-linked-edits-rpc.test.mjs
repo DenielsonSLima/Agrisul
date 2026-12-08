@@ -66,3 +66,60 @@ test('live SQL regression uses ephemeral identities and rolls all fixtures back'
   assert.equal((await db.query("SELECT count(*)::int n FROM auth.users WHERE email LIKE 'linked-edits%@example.invalid'")).rows[0].n,0);
  }finally{await db.close();}
 });
+
+test('moving selected cells preserves per-row values and rolls back invalid or stale transfers',async()=>{
+ const {db,ids,setActor}=await createCaneWeighingDb();
+ const rpc=async(resource,action,payload)=>(await db.query(
+  'select public.billing_rpc($1,$2,$3::jsonb) result',[resource,action,JSON.stringify(payload)]
+ )).rows[0].result;
+ const docs=(action,payload)=>rpc('import-documents',action,payload);
+ const field=(key,column,type='text')=>({key,column,type,label:key,source:'manual',required:false,defaultValue:''});
+ const date='2026-12-07';
+ const row=(entrada,sequencia,values)=>({date,source:{entrada,sequencia,dataMovimento:date},values,sourcePage:1,sourceLine:'Origem'});
+ try{
+  const farm=(await rpc('farms','save',{name:'Origem',code:'5030',areaHa:'100',city:'Capela',state:'SE'})).farm;
+  await rpc('plots','save',{farmId:farm.id,name:'6',areaHa:'23.7'});
+  const {profile}=await rpc('import-profiles','save',{
+   name:'Movimentação de valores',clientId:ids.partner,parser:'taquari-equipment-v1',sheetName:'Plan1',startRow:2,
+   fields:[field('ORIGEM','A'),field('DESTINO','B'),field('NUMERICO','C','decimal'),
+    field('COD_FAZENDA','F'),field('COD_TALHAO','H'),field('AREA','I','decimal'),
+    field('COD_EQUIPAMENTO_TRANSPORTE','S','decimal'),field('COD_EQUIPAMENTO_COMPARTIMENTO','Y','decimal')],
+  });
+  let {document}=await docs('import',{
+   profileId:profile.id,clientId:ids.partner,sourceName:'recorte.pdf',sourceHash:'c'.repeat(64),
+   entries:[row('1','1',{ORIGEM:'006',DESTINO:'anterior',COD_FAZENDA:'5030'}),
+    row('1','2',{ORIGEM:'outro',COD_FAZENDA:'5030'}),row('2','1',{DESTINO:'preservar'})],
+  });
+  const [first,second,third]=document.entries.map(entry=>entry.id);
+  const get=async()=>{document=(await docs('get',{id:document.id})).document;return document.entries.map(entry=>entry.values);};
+  const move=(sourceKey,targetKey,entryIds,more={})=>docs('move-cells',{
+   id:document.id,sourceKey,targetKey,entryIds,expectedUpdatedAt:document.updatedAt,overwrite:true,...more,
+  });
+  const unchanged=structuredClone(document);
+  await assert.rejects(()=>move('ORIGEM','DESTINO',[first,second],{overwrite:false}),error=>error.code==='23514');
+  await assert.rejects(()=>move('ORIGEM','NUMERICO',[first,second]),error=>error.code==='22023');
+  await assert.rejects(()=>move('ORIGEM','DESTINO',[first],{expectedUpdatedAt:'2000-01-01'}),error=>error.code==='PT409');
+  await get();
+  assert.deepEqual(document,unchanged);
+
+  assert.equal((await move('ORIGEM','DESTINO',[first,second,third])).movedCount,2);
+  let values=await get();
+  assert.deepEqual(values.map(value=>[value.ORIGEM,value.DESTINO]),[['','006'],['','outro'],['','preservar']]);
+  assert.equal((await move('DESTINO','COD_TALHAO',[first])).movedCount,1);
+  values=await get();
+  assert.equal(values[0].COD_TALHAO,'006');
+  assert.equal(values[0].AREA,'23.7');
+  assert.equal(values[0].DESTINO,'');
+
+  await move('COD_TALHAO','COD_EQUIPAMENTO_COMPARTIMENTO',[first]);
+  values=await get();
+  assert.equal(values[0].COD_TALHAO,'');
+  assert.equal(values[0].AREA,'');
+  assert.deepEqual(values.map(value=>[value.COD_EQUIPAMENTO_TRANSPORTE,value.COD_EQUIPAMENTO_COMPARTIMENTO]),[['6','6'],['6','6'],['','']]);
+  assert.ok(document.entries.every(entry=>!entry.reviewed));
+  await setActor(ids.otherOwner);
+  await assert.rejects(()=>move('DESTINO','ORIGEM',[third]),error=>error.code==='P0002');
+  await setActor(ids.reader);
+  await assert.rejects(()=>move('DESTINO','ORIGEM',[third]),error=>error.code==='42501');
+ }finally{await db.close();}
+});

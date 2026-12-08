@@ -41,13 +41,13 @@ test('clearing selected filtered rows removes only visible IDs and retains the h
 // with deterministic hook state and an isolated mutation adapter.
 const dataUrl=value=>'data:text/javascript;base64,'+Buffer.from(value).toString('base64');
 const fixtureUrl=dataUrl(`
-export const state={slots:[],cursor:0,calls:[],entryCalls:[],numberCalls:[],confirmations:[]};
+export const state={slots:[],cursor:0,calls:[],entryCalls:[],numberCalls:[],moveCalls:[],confirmations:[]};
 export function useState(initial){const index=state.cursor++;if(!(index in state.slots))state.slots[index]=typeof initial==='function'?initial():initial;return [state.slots[index],next=>{state.slots[index]=typeof next==='function'?next(state.slots[index]):next;}];}
 export const useRef=value=>({current:value}),useMounted=()=>({current:true});
 export const useImportPlotAreaChoice=()=>({choose:async()=>null,dialog:null});
 export const useImportCellNavigation=()=>()=>{};
 export const useImportTableScroll=()=>{};
-export const useImportMutations=()=>({saving:false,saveBulk:async payload=>{state.calls.push(payload);},saveEntry:async payload=>{state.entryCalls.push(payload);},numberGroups:async payload=>{state.numberCalls.push(payload);}});
+export const useImportMutations=()=>({saving:false,saveBulk:async payload=>{state.calls.push(payload);},saveEntry:async payload=>{state.entryCalls.push(payload);},numberGroups:async payload=>{state.numberCalls.push(payload);},moveCells:async payload=>{state.moveCalls.push(payload);return {movedCount:payload.entryIds.length};}});
 export const useConfirmation=()=>async options=>{state.confirmations.push(options);return true;};
 export const notifications={updated(){}},message=String,dateLabel=String;
 export const Field='label',CalendarDays='i',Pencil='i',Loader2='i',Check='i',Trash2='i',FileText='i',Settings2='i',EntrySourceNotes='div',ImportColumnFilter='i',ImportEditableCell='i';
@@ -71,7 +71,7 @@ const jsxUrl=pathToFileURL(createRequire(import.meta.url).resolve('react/jsx-run
 const {ImportDayTable}=await import(dataUrl(compile(tableSource,true).replace(/from ['"]react\/jsx-runtime['"]/g,`from ${JSON.stringify(jsxUrl)}`)));
 function elements(node,predicate){if(Array.isArray(node))return node.flatMap(child=>elements(child,predicate));if(!node||typeof node!=='object'||!node.props)return [];return [...(predicate(node)?[node]:[]),...elements(node.props.children,predicate)];}
 function tableFixture(){
- fixture.state.slots=[];fixture.state.cursor=0;fixture.state.calls=[];fixture.state.entryCalls=[];fixture.state.numberCalls=[];fixture.state.confirmations=[];
+ fixture.state.slots=[];fixture.state.cursor=0;fixture.state.calls=[];fixture.state.entryCalls=[];fixture.state.numberCalls=[];fixture.state.moveCalls=[];fixture.state.confirmations=[];
  const fields=[['COD_ENTRADA','L'],['COD_FAZENDA','F'],['COD_TALHAO','H'],['COD_TIPOCOLHEITA','K'],['COD_EQUIPAMENTO_TRANSPORTE','S'],['COD_EQUIPAMENTO_COMPARTIMENTO','Y']].map(([key,column])=>({key,column,label:key,type:'decimal',source:'manual',required:true}));
  const entries=Array.from({length:9},(_,index)=>({id:`row-${index+1}`,date:'2026-10-29',values:{COD_TALHAO:'21'},reviewed:false}));
  const props={date:'2026-10-29',document:{id:'document',profileSnapshot:{fields,parser:'pinheiro-usjp-v1'},updatedAt:'revision'},entries,editable:true,onEdit(){},onRemove(){}};
@@ -81,6 +81,29 @@ const checkbox=(tree,row)=>elements(tree,node=>node.type==='input'&&String(node.
 const column=(tree,key)=>elements(tree,node=>node.props.className==='imports-column-select'&&String(node.props['aria-label']).includes(key))[0];
 const applyButton=tree=>elements(tree,node=>node.props['aria-label']==='Aplicar valor nas linhas selecionadas')[0];
 function fillValue(tree,value){elements(tree,node=>node.type==='input'&&node.props.maxLength===1000)[0].props.onChange({target:{value}});}
+
+test('cut keeps the selected visible rows and paste submits one move after confirmation',async()=>{
+ const table=tableFixture();
+ checkbox(table.render(),1).props.onChange();
+ checkbox(table.render(),2).props.onChange();
+ table.props.entries=table.props.entries.slice(1);
+ const button=(label)=>elements(table.render(),node=>node.type==='button'&&node.props.children===label)[0];
+ const choose=(label,value)=>{
+  const wrapper=elements(table.render(),node=>node.props.label===label)[0];
+  elements(wrapper,node=>node.type==='select')[0].props.onChange({target:{value}});
+ };
+ button('Recortar e colar').props.onClick();
+ choose('Coluna de origem','COD_TALHAO');
+ button('Recortar').props.onClick();
+ assert.deepEqual(fixture.state.moveCalls,[]);
+ choose('Coluna de destino','COD_EQUIPAMENTO_TRANSPORTE');
+ await button('Colar na coluna').props.onClick();
+ assert.deepEqual(fixture.state.moveCalls,[{
+  id:'document',entryIds:['row-2'],sourceKey:'COD_TALHAO',targetKey:'COD_EQUIPAMENTO_TRANSPORTE',
+  expectedUpdatedAt:'revision',overwrite:true,
+ }]);
+ assert.equal(fixture.state.confirmations[0].confirmLabel,'Colar e mover');
+});
 
 test('checking three rows then clicking a column preserves exactly those rows in highlight, confirmation and write payload',async()=>{
  const table=tableFixture();for(const row of [1,2,3])checkbox(table.render(),row).props.onChange();

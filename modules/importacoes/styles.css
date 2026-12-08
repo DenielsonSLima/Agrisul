@@ -84,6 +84,10 @@
 .imports-table-scrollbar:focus-visible{outline:2px solid var(--imports-brand);outline-offset:-2px}
 .imports-table-scrollbar[data-scrollable]+.imports-operational-table{border-top-left-radius:0;border-top-right-radius:0}
 .imports-operational-table [data-import-cell]{scroll-margin-top:var(--imports-cell-scroll-margin,0px)}
+.imports-transfer-panel p{font-size:13px}
+.imports-transfer-panel .imports-bulk-actions{align-items:flex-end}
+.imports-transfer-panel .field{min-width:180px;margin:0}
+.imports-operational-table td[data-cut=true] .imports-cell-select{outline:1px dashed var(--imports-brand);outline-offset:-2px}
 .imports-inline-document-header>div:first-child>span{font-size:11px}
 .imports-table-toolbar>span,.imports-reconciliation-compact>summary,.imports-reconciliation-compact>summary>small{font-size:11px}
 .imports-table-toolbar .btn{font-size:11px}
