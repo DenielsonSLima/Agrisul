@@ -35,6 +35,23 @@ test('mechanized entries add AH and AJ to the main columns for the selected day'
  const legacy=[{date:'2026-12-09',values:{COD_TIPOCOLHEITA:'02,00'}}];
  assert.deepEqual(mainImportFields(fields,'',legacy).slice(-2).map(field=>field.column),['AH','AJ']);
 });
+test('manual entries add AN, AP, AQ and AS and mixed days show both harvest sets',()=>{
+ const entries=[
+  {date:'2026-12-08',values:{COD_TIPOCOLHEITA:'01,00'}},
+  {date:'2026-12-09',values:{COD_TIPOCOLHEITA:'2'}},
+  {date:'2026-12-10',values:{COD_TIPOCOLHEITA:'1'}},
+  {date:'2026-12-10',values:{COD_TIPOCOLHEITA:'2'}},
+ ];
+ for(const {fields} of [createPinheiroProfile(),createTaquariProfile()]){
+  const extraColumns=(date,selected='COD_ENTRADA')=>mainImportFields(fields,selected,entries,date)
+   .slice(13).map(field=>field.column);
+  assert.deepEqual(extraColumns('2026-12-08'),['AN','AP','AQ','AS']);
+  assert.deepEqual(extraColumns('2026-12-09'),['AH','AJ']);
+  assert.deepEqual(extraColumns('2026-12-10'),['AH','AJ','AN','AP','AQ','AS']);
+  assert.deepEqual(extraColumns(''),['AH','AJ','AN','AP','AQ','AS']);
+  assert.deepEqual(extraColumns('2026-12-08','COD_OPER_CARREGADEIRA_TERCEIRO'),['AN','AP','AQ','AS','AO']);
+ }
+});
 test('human column titles are presentation only and retain a configured custom label',()=>{
  assert.equal(importFieldLabel({key:'COD_FAZENDA',label:'COD FAZENDA'}),'Fazenda');
  assert.equal(importFieldLabel({key:'COD_FAZENDA',label:'Código no meu sistema'}),'Código no meu sistema');
