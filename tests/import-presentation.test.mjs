@@ -8,6 +8,7 @@ const shared=url(transpile('../shared/utils/presentation.ts'));
 const source=transpile('../modules/importacoes/utils/presentation.ts').replace(/from ['"]@\/shared\/utils\/presentation['"]/,`from ${JSON.stringify(shared)}`);
 const {importValue,importCount,importFieldLabel,importGroupDecoration,mainImportFields}=await import(url(source));
 const {createTaquariProfile}=await import(url(transpile('../modules/importacoes/utils/defaults.ts')));
+const {createPinheiroProfile}=await import(url(transpile('../modules/importacoes/utils/pinheiroDefaults.ts')));
 
 test('presentation formats exact decimal strings in pt-BR without losing precision or textual leading zeros',()=>{
  assert.equal(importValue({type:'decimal'},'123456789012345.123456'),'123.456.789.012.345,123456');
@@ -20,6 +21,19 @@ test('main columns keep all original field types and reveal a selected hidden co
  assert.equal(visible.length,13);assert.equal(visible[0].key,'COD_ENTRADA');assert.ok(visible.some(field=>field.key==='COD_TIPOCOLHEITA'));assert.ok(visible.some(field=>field.column==='S'));assert.ok(visible.some(field=>field.column==='Y'));assert.equal(fields.length,47);
  const hidden=fields.find(field=>field.key==='NUMERO_ANALISE');const expanded=mainImportFields(fields,hidden.key);
  assert.equal(expanded.length,14);assert.equal(expanded.at(-1),hidden);assert.equal(JSON.stringify(fields),original);
+});
+test('mechanized entries add AH and AJ to the main columns for the selected day',()=>{
+ const {fields}=createPinheiroProfile();
+ const entries=[{date:'2026-12-08',values:{COD_TIPOCOLHEITA:'1'}},{date:'2026-12-09',values:{COD_TIPOCOLHEITA:'2'}}];
+ const operatorColumns=(date,selected='COD_ENTRADA')=>mainImportFields(fields,selected,entries,date)
+  .map(field=>field.column).filter(column=>['AH','AI','AJ'].includes(column));
+ assert.deepEqual(operatorColumns('2026-12-09'),['AH','AJ']);
+ assert.deepEqual(operatorColumns(''),['AH','AJ']);
+ assert.deepEqual(operatorColumns('2026-12-08'),[]);
+ assert.deepEqual(operatorColumns('2026-12-09','COD_OPER_COLHEDORA_FUNCIONARIO'),['AH','AJ']);
+ assert.deepEqual(operatorColumns('2026-12-09','COD_OPER_COLHEDORA_TERCEIRO'),['AH','AJ','AI']);
+ const legacy=[{date:'2026-12-09',values:{COD_TIPOCOLHEITA:'02,00'}}];
+ assert.deepEqual(mainImportFields(fields,'',legacy).slice(-2).map(field=>field.column),['AH','AJ']);
 });
 test('human column titles are presentation only and retain a configured custom label',()=>{
  assert.equal(importFieldLabel({key:'COD_FAZENDA',label:'COD FAZENDA'}),'Fazenda');
